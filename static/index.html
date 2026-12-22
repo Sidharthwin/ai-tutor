@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8"><title>AI Tutor</title>
+<style>body{font-family:sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}
+#log div{margin:.5rem 0;white-space:pre-wrap}img{max-width:100%;max-height:260px;display:block}</style>
+<h2>AI Tutor</h2>
+<input type="file" id="f" accept="application/pdf"> <button id="up">Upload</button> <span id="st"></span>
+<div id="log"></div>
+<input id="q" size="50" placeholder="Ask a question" disabled> <button id="go" disabled>Send</button>
+<script>
+let topic, busy = false;
+const $ = id => document.getElementById(id);
+function add(text) {
+  const d = document.createElement('div');
+  d.textContent = text; // never innerHTML: model output is untrusted
+  $('log').appendChild(d);
+  return d;
+}
+async function api(url, options) {
+  const r = await fetch(url, options);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Invalid request (' + r.status + ')');
+  return j;
+}
+$('up').onclick = async () => {
+  const file = $('f').files[0];
+  if (!file) return $('st').textContent = 'Choose a PDF first';
+  const body = new FormData(); body.append('file', file);
+  $('up').disabled = true; $('st').textContent = 'Processing...';
+  try {
+    const j = await api('/upload', {method: 'POST', body});
+    topic = j.topicId;
+    $('st').textContent = `Ready: ${j.pages} pages, ${j.chunks} chunks`;
+    $('q').disabled = $('go').disabled = false;
+  } catch (e) { $('st').textContent = e.message; }
+  $('up').disabled = false;
+};
+async function send() {
+  const question = $('q').value.trim();
+  if (!question || !topic || busy) return;
+  busy = true; $('q').value = ''; add('You: ' + question);
+  const out = add('Thinking...');
+  try {
+    const j = await api('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({topicId: topic, question})});
+    out.textContent = 'Tutor: ' + j.answer;
+    if (j.image) {
+      const img = new Image(); img.src = j.image.url; img.alt = j.image.title;
+      out.append(img, j.image.title);
+    }
+  } catch (e) { out.textContent = 'Error: ' + e.message; }
+  busy = false;
+}
+$('go').onclick = send;
+$('q').onkeydown = e => { if (e.key === 'Enter') send(); };
+</script>
