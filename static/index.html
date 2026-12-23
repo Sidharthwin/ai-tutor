@@ -1,55 +1,275 @@
 <!doctype html>
-<meta charset="utf-8"><title>AI Tutor</title>
-<style>body{font-family:sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}
-#log div{margin:.5rem 0;white-space:pre-wrap}img{max-width:100%;max-height:260px;display:block}</style>
-<h2>AI Tutor</h2>
-<input type="file" id="f" accept="application/pdf"> <button id="up">Upload</button> <span id="st"></span>
-<div id="log"></div>
-<input id="q" size="50" placeholder="Ask a question" disabled> <button id="go" disabled>Send</button>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Tutor</title>
+<style>
+:root {
+  --paper: #F6F8FB;
+  --ink: #1C2638;
+  --muted: #5B6679;
+  --rule: #CFDAEA;
+  --margin: #C8404F;
+  --pen: #2448A6;
+  --serif: "Iowan Old Style", Charter, "Bitstream Charter", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --gutter: 6.5rem;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.6 var(--sans);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header */
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.25rem .9rem calc(var(--gutter) + 1.25rem);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+h1 { margin: 0; font: 600 1.375rem/1.2 var(--serif); letter-spacing: -.01em; }
+#chapter { color: var(--muted); font-size: .9375rem; }
+#chapter b { color: var(--ink); font-weight: 600; }
+.link {
+  font: inherit; font-size: .9375rem; color: var(--pen);
+  background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-underline-offset: .2em;
+}
+
+/* The sheet: a page with a red margin line */
+main {
+  flex: 1;
+  overflow-y: auto;
+  background: linear-gradient(var(--margin), var(--margin)) no-repeat calc(var(--gutter) - 2px) 0 / 2px 100%;
+}
+#sheet { padding: 1.5rem 1.25rem 2rem 0; }
+
+.entry {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 40rem);
+  column-gap: 1.25rem;
+  padding: 1.25rem 0 1.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+.entry:last-child { border-bottom: 0; }
+.note {
+  grid-column: 1;
+  text-align: right;
+  padding-right: 1rem;
+  font: italic .9375rem/1.6 var(--serif);
+  color: var(--margin);
+}
+.body { grid-column: 2; }
+.question { margin: 0 0 .5rem; font: 600 1.25rem/1.4 var(--serif); color: var(--pen); }
+.answer { margin: 0; font: 1.125rem/1.7 var(--serif); white-space: pre-wrap; }
+.answer.refused, .answer.error { color: var(--muted); font-style: italic; }
+.answer.error { color: var(--margin); }
+.pending { color: var(--muted); font-style: italic; }
+@media (prefers-reduced-motion: no-preference) {
+  .pending { animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .45; } }
+}
+figure { margin: 1rem 0 0; }
+figure img {
+  display: block; max-width: 100%; max-height: 320px;
+  background: #fff; border: 1px solid var(--rule); border-radius: 4px; padding: .5rem;
+}
+figcaption { margin-top: .4rem; font: italic .9375rem/1.4 var(--serif); color: var(--muted); }
+
+/* Empty state: choose a chapter */
+#start .body { padding-top: 1rem; }
+#start h2 { margin: 0 0 .5rem; font: 600 1.75rem/1.25 var(--serif); letter-spacing: -.01em; }
+#start p { margin: 0 0 1.5rem; max-width: 34rem; color: var(--muted); }
+#drop {
+  display: block;
+  border: 2px dashed var(--rule);
+  border-radius: 6px;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+#drop:hover, #drop.over { border-color: var(--pen); background: #F1F4FB; }
+#drop:focus-within { outline: 3px solid var(--pen); outline-offset: 2px; }
+#drop strong { display: block; font: 600 1.0625rem var(--sans); color: var(--pen); }
+#drop span { font-size: .9375rem; color: var(--muted); }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#status { min-height: 1.6em; margin: .75rem 0 0; font-size: .9375rem; color: var(--muted); }
+#status.error { color: var(--margin); }
+
+/* Composer, pinned to the bottom */
+form {
+  display: flex;
+  gap: .75rem;
+  padding: .9rem 1.25rem 1.1rem calc(var(--gutter) + 1.25rem);
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+#q {
+  flex: 1; min-width: 0; max-width: 34rem;
+  font: 1.0625rem var(--sans); color: var(--ink);
+  padding: .7rem .9rem;
+  border: 1px solid #B7C5DA; border-radius: 6px; background: #fff;
+}
+#q:disabled { background: transparent; border-style: dashed; }
+#ask {
+  font: 600 1rem var(--sans);
+  padding: .7rem 1.4rem;
+  border: 0; border-radius: 6px;
+  background: var(--pen); color: #fff; cursor: pointer;
+}
+#ask:hover:not(:disabled) { background: #1B3A8C; }
+#ask:disabled { background: #A9B5CC; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+#q:focus-visible { outline-offset: 0; }
+
+/* Narrow screens: margin note goes inline */
+@media (max-width: 640px) {
+  :root { --gutter: 1rem; }
+  header, form { padding-left: 1.75rem; }
+  .entry { grid-template-columns: var(--gutter) minmax(0, 1fr); column-gap: .75rem; }
+  header { gap: .25rem .75rem; }
+  #chapter { font-size: .875rem; }
+  .note { grid-column: 2; grid-row: 1; text-align: left; padding: 0 0 .2rem; font-size: .875rem; }
+  .body { grid-row: 2; }
+  .note:empty { display: none; }
+  #ask { padding: .7rem 1rem; }
+}
+</style>
+
+<header>
+  <h1>AI Tutor</h1>
+  <span id="chapter" hidden></span>
+  <button class="link" id="change" type="button" hidden>Change chapter</button>
+</header>
+
+<main id="main">
+  <div id="sheet">
+    <section class="entry" id="start">
+      <div class="note"></div>
+      <div class="body">
+        <h2>Which chapter are you studying?</h2>
+        <p>Upload the chapter as a PDF, then ask questions about it. Answers come only from that chapter, with the page to look at.</p>
+        <label id="drop">
+          <input type="file" id="file" accept="application/pdf">
+          <strong>Choose a chapter PDF</strong>
+          <span>or drop it here</span>
+        </label>
+        <p id="status" role="status"></p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<form id="composer">
+  <input id="q" maxlength="500" autocomplete="off" placeholder="Upload a chapter to start asking" aria-label="Your question" disabled>
+  <button id="ask" disabled>Ask</button>
+</form>
+
 <script>
 let topic, busy = false;
 const $ = id => document.getElementById(id);
-function add(text) {
-  const d = document.createElement('div');
-  d.textContent = text; // never innerHTML: model output is untrusted
-  $('log').appendChild(d);
-  return d;
+const PAGE = /\s*\((p\.\s*[\d,\s\-–]+)\)\s*$/;
+const REFUSAL = "I couldn't find that in this chapter.";
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text; // never innerHTML: model output is untrusted
+  return e;
 }
 async function api(url, options) {
   const r = await fetch(url, options);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Invalid request (' + r.status + ')');
+  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'The request failed (' + r.status + ')');
   return j;
 }
-$('up').onclick = async () => {
-  const file = $('f').files[0];
-  if (!file) return $('st').textContent = 'Choose a PDF first';
+function setStatus(text, isError) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', !!isError);
+}
+
+async function upload(file) {
+  if (!file) return;
+  if (file.type && file.type !== 'application/pdf') return setStatus('That file is not a PDF. Choose the chapter as a PDF.', true);
   const body = new FormData(); body.append('file', file);
-  $('up').disabled = true; $('st').textContent = 'Processing...';
+  setStatus('Reading ' + file.name + '. This can take a minute for a long chapter.');
+  $('drop').style.pointerEvents = 'none';
   try {
     const j = await api('/upload', {method: 'POST', body});
     topic = j.topicId;
-    $('st').textContent = `Ready: ${j.pages} pages, ${j.chunks} chunks`;
-    $('q').disabled = $('go').disabled = false;
-  } catch (e) { $('st').textContent = e.message; }
-  $('up').disabled = false;
+    $('start').hidden = true;
+    $('chapter').hidden = $('change').hidden = false;
+    $('chapter').replaceChildren(el('b', null, file.name), ', ' + j.pages + ' pages');
+    $('q').disabled = $('ask').disabled = false;
+    $('q').placeholder = 'Ask about this chapter';
+    $('q').focus();
+  } catch (e) {
+    setStatus("Couldn't read that file: " + e.message, true);
+  }
+  $('drop').style.pointerEvents = '';
+  $('file').value = '';
+}
+
+$('file').onchange = () => upload($('file').files[0]);
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => upload(e.dataTransfer.files[0]));
+
+$('change').onclick = () => {
+  topic = null;
+  $('sheet').querySelectorAll('.entry:not(#start)').forEach(n => n.remove());
+  $('start').hidden = false;
+  $('chapter').hidden = $('change').hidden = true;
+  $('q').disabled = $('ask').disabled = true;
+  $('q').placeholder = 'Upload a chapter to start asking';
+  setStatus('');
 };
-async function send() {
+
+$('composer').onsubmit = async e => {
+  e.preventDefault();
   const question = $('q').value.trim();
-  if (!question || !topic || busy) return;
-  busy = true; $('q').value = ''; add('You: ' + question);
-  const out = add('Thinking...');
+  if (question.length < 2 || !topic || busy) return;
+  busy = true; $('ask').disabled = true; $('q').value = '';
+
+  const note = el('div', 'note'), body = el('div', 'body'), entry = el('section', 'entry');
+  const answer = el('p', 'answer pending', 'Looking through the chapter');
+  body.append(el('p', 'question', question), answer);
+  entry.append(note, body);
+  $('sheet').append(entry);
+  entry.scrollIntoView({behavior: 'smooth', block: 'end'});
+
   try {
     const j = await api('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({topicId: topic, question})});
-    out.textContent = 'Tutor: ' + j.answer;
+    let text = j.answer;
+    const m = text.match(PAGE);
+    if (m) { text = text.slice(0, m.index); note.textContent = m[1]; }
+    answer.className = 'answer' + (text === REFUSAL ? ' refused' : '');
+    answer.textContent = text;
     if (j.image) {
-      const img = new Image(); img.src = j.image.url; img.alt = j.image.title;
-      out.append(img, j.image.title);
+      const fig = el('figure'), img = new Image();
+      img.src = j.image.url; img.alt = j.image.description || j.image.title;
+      img.onload = () => entry.scrollIntoView({behavior: 'smooth', block: 'end'});
+      fig.append(img, el('figcaption', null, j.image.title));
+      body.append(fig);
     }
-  } catch (e) { out.textContent = 'Error: ' + e.message; }
-  busy = false;
-}
-$('go').onclick = send;
-$('q').onkeydown = e => { if (e.key === 'Enter') send(); };
+  } catch (err) {
+    answer.className = 'answer error';
+    answer.textContent = "Couldn't get an answer: " + err.message;
+  }
+  busy = false; $('ask').disabled = false; $('q').focus();
+  entry.scrollIntoView({behavior: 'smooth', block: 'end'});
+};
 </script>
+</html>
